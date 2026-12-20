@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "先对齐",
+    "description": "在动手前生成一张「开工前对齐单」：模型预填目标与交付、必须、不要、验收标准、材料、不确定时和带选项的待确认问题；你可以在输入框上方的可编辑表单里直接改，每格可点「润色」按你的方向改写或扩写并前后对照，确认后模型才动手。默认只对 cordis 预设生效（onlyPresets 可调）；未确认时会拦截 write、edit、apply_patch、pwsh、cua_run_code、subagent、subagent_fork、workflow，只读的 pwsh 自动放行；定时任务等自动消息不需要对齐；需要 Web 客户端。其它预设看不到工具。可在设置的「先对齐」页面里按对话启用或停用。"
+  }
+}

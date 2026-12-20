@@ -1,0 +1,52 @@
+{
+  "name": "dsh-align-first",
+  "version": "1.7.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness plugin: an editable pre-work alignment form that makes the model confirm goals, constraints, acceptance criteria and open questions with the user before acting.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zcmwhh/dsh-align-first.git"
+  },
+  "homepage": "https://github.com/zcmwhh/dsh-align-first#readme",
+  "bugs": {
+    "url": "https://github.com/zcmwhh/dsh-align-first/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "cordis",
+    "alignment",
+    "human-in-the-loop"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "icon.svg"
+  ],
+  "scripts": {
+    "test": "node test/align-first.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}

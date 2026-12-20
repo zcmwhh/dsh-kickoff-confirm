@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Align first",
+    "description": "Adds an editable pre-work alignment form: the model prefills goal & deliverables, must, avoid, acceptance criteria, materials, uncertainty and selectable questions; you edit fields in the composer dock and can click Polish to have the AI rewrite or expand a field by your direction with a before/after comparison. Gated tools stay blocked until you confirm. Enabled only for cordis by default (onlyPresets), skips read-only pwsh and automated messages, and requires the Web client. Enable or disable it per conversation on the Align first page in Settings. Disable the plugin in Plugins to remove everything."
+  }
+}
