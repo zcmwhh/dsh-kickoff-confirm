@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1
+
+- Fix the client module registration id to match the renamed package (`dsh-kickoff-confirm`); the host prompt had loaded but Slots/settings were absent after the rename.
+
 ## 1.8.0
 
 - Renamed the plugin to **开工确认单 / Kickoff Confirmation** across the UI, settings section, new-conversation toggle, prompts, docs and locale metadata.

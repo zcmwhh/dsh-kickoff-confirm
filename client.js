@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-align-first',
+  id: 'dsh-kickoff-confirm',
   factory(require) {
     const React = require('react')
     const h = React.createElement
