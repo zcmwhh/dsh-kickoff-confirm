@@ -852,6 +852,81 @@ window.__ModuleLoader__.load({
       )
     }
 
+    const HERO_CSS = `
+.af-hero-wrap { display:inline-flex; align-items:center; min-width:0; }
+.af-hero-toggle { display:inline-flex; align-items:center; gap:4px; min-width:0; min-height:28px; padding:0 8px; border:none; border-radius:var(--dsw-radius-sm); background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; font-weight:500; white-space:nowrap; cursor:pointer; }
+.af-hero-toggle:hover:not(:disabled) { background:var(--dsw-alias-interactive-bg-hover); }
+.af-hero-dot { flex:none; width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-label-caption); }
+.af-hero-toggle[aria-checked='true'] .af-hero-dot { background:var(--dsw-alias-brand-primary); }
+.af-hero-toggle:disabled { cursor:default; color:var(--dsw-alias-label-quaternary); }
+`
+
+    /** 新对话行（工作区 + 标准模式）右边的小开关：在第一条消息前就能给这个对话启用「先对齐」。 */
+    function AlignHeroToggle(props) {
+      const { sessionId } = props
+      const [state, setState] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [failed, setFailed] = useState('')
+
+      useEffect(() => {
+        if (!sessionId) return undefined
+        let alive = true
+        callBridge({ action: 'settings-get' })
+          .then(value => { if (alive) setState(value) })
+          .catch(cause => { if (alive) setFailed(messageOf(cause)) })
+        return () => { alive = false }
+      }, [sessionId])
+
+      if (!sessionId) return null
+
+      const hasState = Boolean(state)
+      const globalEnabled = hasState ? state.globalEnabled !== false : true
+      const overrides = state && state.overrides ? state.overrides : {}
+      const defaults = state && state.defaults ? state.defaults : {}
+      const hasOverride = Object.prototype.hasOwnProperty.call(overrides, sessionId)
+      const defaultEnabled = defaults[sessionId] === true
+      const enabled = globalEnabled && (hasOverride ? overrides[sessionId] === true : defaultEnabled)
+
+      async function toggle() {
+        if (busy || !hasState || !globalEnabled) return
+        setBusy(true)
+        setFailed('')
+        try {
+          const value = await callBridge({ action: 'settings-set', sessionId, value: enabled ? 'off' : 'on' })
+          setState(value)
+        } catch (cause) {
+          setFailed(messageOf(cause))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      let title
+      if (failed) title = '「先对齐」设置不可用：' + failed
+      else if (!hasState) title = '正在读取「先对齐」设置…'
+      else if (!globalEnabled) title = '「先对齐」总开关已关闭，请到 设置 → 先对齐 打开'
+      else if (hasOverride) title = enabled ? '已为这个对话手动启用「先对齐」' : '已为这个对话手动停用「先对齐」'
+      else title = defaultEnabled ? '这个对话默认启用「先对齐」' : '这个对话默认停用「先对齐」；点击启用'
+
+      return h('span', { className: 'af-hero-wrap' },
+        h('style', null, HERO_CSS),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          className: 'af-hero-toggle',
+          'aria-checked': enabled,
+          'aria-label': '为此对话启用「先对齐」',
+          'aria-busy': busy,
+          disabled: busy || !hasState || !globalEnabled,
+          title,
+          onClick: toggle,
+        },
+          h('span', { className: 'af-hero-dot' }),
+          !hasState ? '先对齐…' : (enabled ? '先对齐：开' : '先对齐：关')
+        )
+      )
+    }
+
     /** 内部命令（设置读取、提交、润色）不在对话里留下可见的命令行。 */
     function HiddenCommandView() {
       const ref = useRef(null)
@@ -882,6 +957,13 @@ window.__ModuleLoader__.load({
           order: 40,
           label: '先对齐',
         }, AlignSettingsBound))
+        const AlignHeroBound = props => h(AlignHeroToggle, props)
+        ctx.slots.inject('conversation.hero.options', () => ctx.slots.register({
+          name: 'conversation.hero.options',
+          id: 'align-first-hero-toggle',
+          order: 10,
+          label: '先对齐',
+        }, AlignHeroBound))
         for (const key of ['align-first-submit', 'align-first-polish', 'align-first-cancel', 'align-first-settings-get', 'align-first-settings-set']) {
           ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
             name: 'conversation.chat.commandview',

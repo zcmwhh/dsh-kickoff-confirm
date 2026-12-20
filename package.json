@@ -1,6 +1,6 @@
 {
   "name": "dsh-align-first",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "description": "DeepSeek Harness plugin: an editable pre-work alignment form that makes the model confirm goals, constraints, acceptance criteria and open questions with the user before acting.",

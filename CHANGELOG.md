@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- Add a compact 「先对齐：开 / 关」 toggle to the new-conversation row (next to the workspace / preset controls) so a blank conversation can be enabled before its first message. It uses the same persisted per-conversation override as Settings.
+- Match the new toggle's height, font, padding, hover and colors to the preset selector chip.
+
 ## 1.7.0
 
 - Stop re-opening the form after the same user message is already confirmed (`already_confirmed`).
