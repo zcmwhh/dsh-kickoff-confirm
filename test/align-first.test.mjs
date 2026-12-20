@@ -347,7 +347,7 @@ test('applyAlignFormEvent opens a form on align_first tool/call and closes it on
 
 test('apply registers the projection, the tool, the guard and the commands', async () => {
   const { ctx, calls } = await setup()
-  assert.ok(calls.section.text({ session: makeSession([]) }).includes('开工前对齐单'))
+  assert.ok(calls.section.text({ session: makeSession([]) }).includes('开工确认单'))
   assert.equal(calls.section.text({ session: makeSession([], { header: { agentPreset: 'qq-chat' } }) }), '')
   assert.equal(calls.projection.key, FORM_PROJECTION_KEY)
   assert.equal(typeof calls.tool.execute, 'function')

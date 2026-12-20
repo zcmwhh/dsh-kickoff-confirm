@@ -1,7 +1,7 @@
 /**
- * 先对齐（Align First）—— DeepSeek Harness 的 Host + Client 插件。
+ * 开工确认单（Kickoff Confirmation）—— DeepSeek Harness 的 Host + Client 插件。
  *
- * 开工前：调用 align_first 预填一张「开工前对齐单」，用户在输入框上方的可编辑表单里
+ * 开工前：调用 align_first 预填一张「开工确认单」，用户在输入框上方的可编辑表单里
  * 修改或点「润色」让 AI 扩写；点「确认并开工」后，最终字段回传模型并放行门禁。
  * 未确认时用 tools.guard 拦截常见改动类工具；交付前由提示词要求逐条对照验收标准自检。
  *
@@ -24,7 +24,7 @@ export const SETTINGS_GET_COMMAND = 'align-first-settings-get'
 export const SETTINGS_SET_COMMAND = 'align-first-settings-set'
 export const BRIDGE_PATH = '/api/align-first/bridge'
 
-/** 对齐单的 6 个文本字段（「目的 + 交付」合并为 goal）。 */
+/** 确认单的 6 个文本字段（「目的 + 交付」合并为 goal）。 */
 export const SURVEY_FIELDS = ['goal', 'must', 'avoid', 'acceptance', 'materials', 'uncertainty']
 export const SURVEY_FIELD_LABELS = {
   goal: '目标与交付',
@@ -96,9 +96,9 @@ const MAX_FIELD_CHARS = 6000
 const MAX_DIRECTION_CHARS = 1000
 
 const GUIDE = [
-  '## 先对齐（Align First）',
+  '## 开工确认单（Kickoff Confirmation）',
   '',
-  '接到需要动手完成的任务时，先调用 align_first 生成「开工前对齐单」，由用户修改并点「确认并开工」后再执行。先把六项写满（没有的写「无」），再写 questions：',
+  '接到需要动手完成的任务时，先调用 align_first 生成「开工确认单」，由用户修改并点「确认并开工」后再执行。先把六项写满（没有的写「无」），再写 questions：',
   '- goal：目标与交付——给谁看、为什么做、要交付什么（目的 + 交付物 + 范围）；',
   '- must：必须满足的硬约束；',
   '- avoid：不要做 / 非目标；',
@@ -107,9 +107,9 @@ const GUIDE = [
   '- uncertainty：拿不准时希望 AI 怎么办（默认「先查证；仍不确定就问我」）；',
   '- questions：需要用户决定的待确认项（数组，没有就 []）。每项必须是带至少 2 个选项的问题 { question, options: [{ label, description? }], multi_select? }；推荐项放第一位并在 label 末尾加「（推荐）」。',
   '',
-  '用户会在这张可编辑对齐单里直接改这些字段，还可以点每格的「润色」让 AI 按方向扩写或改写。工具结果里的 fields 和 answers 是用户确认后的最终版本，必须以此为准——不要再引用你调用时写的旧稿。',
+  '用户会在这张可编辑确认单里直接改这些字段，还可以点每格的「润色」让 AI 按方向扩写或改写。工具结果里的 fields 和 answers 是用户确认后的最终版本，必须以此为准——不要再引用你调用时写的旧稿。',
   '只有返回 status: "confirmed" 后，同一轮用户消息内才可以继续动手，不要重复确认。',
-  '用户确认前，改动类工具会被「先对齐」拦截；被拦截时正确做法是调用 align_first，不要绕过。',
+  '用户确认前，改动类工具会被「开工确认单」拦截；被拦截时正确做法是调用 align_first，不要绕过。',
   'align_first 会等用户回答（不会自动超时或取消）；用户没有确认前，不要继续改动。',
   '只有用户亲手发来的消息需要对齐；定时任务等自动消息不需要。',
   '交付前逐条对照 acceptance 自检，并明确区分「已核实」与「未核实」；未核实的内容不要当作事实陈述。',
@@ -215,7 +215,7 @@ function cleanString(value, max) {
   return trimmed.length > max ? trimmed.slice(0, max) : trimmed
 }
 
-/** 对齐单 6 个字段的裁剪；空 uncertainty 用默认口令补齐。 */
+/** 确认单 6 个字段的裁剪；空 uncertainty 用默认口令补齐。 */
 export function normalizeFields(value) {
   const raw = isRecord(value) ? value : {}
   const fields = {}
@@ -270,9 +270,9 @@ export function validateSurveyArgs(args) {
   return { fields: normalizeFields(raw), questions: prepareQuestions(raw.questions) }
 }
 
-/** 校验用户从对齐单提交回来的六项文本。 */
+/** 校验用户从确认单提交回来的六项文本。 */
 export function validateEditedFields(value) {
-  if (!isRecord(value)) throw new Error('对齐单字段格式不对。')
+  if (!isRecord(value)) throw new Error('确认单字段格式不对。')
   const fields = normalizeFields(value)
   if (fields.goal === '') throw new Error('「目标与交付」不能为空。')
   if (fields.acceptance === '') throw new Error('「验收标准」不能为空。')
@@ -302,7 +302,7 @@ const LOOSE_SCHEMA = {
   safeParse(value) { return { success: true, data: value } },
 }
 
-/** 由 align_first 的 tool/call 参数构造对客户端可见的待填对齐单。 */
+/** 由 align_first 的 tool/call 参数构造对客户端可见的待填确认单。 */
 export function createFormView(callId, args) {
   try {
     const { fields, questions } = validateSurveyArgs(args)
@@ -322,7 +322,7 @@ export function createFormView(callId, args) {
 }
 
 /**
- * 会话投影的纯 fold：tool/call align_first 打开对齐单；同 callId 的 tool/result 或 turn/end 关闭。
+ * 会话投影的纯 fold：tool/call align_first 打开确认单；同 callId 的 tool/result 或 turn/end 关闭。
  * 不需要额外保存用户编辑——草稿只在浏览器组件里，提交后由 tool/result 收口。
  */
 export function applyAlignFormEvent(state, event) {
@@ -556,8 +556,8 @@ export function gateDecision(ctx, exec, options) {
     if (exec.name === 'pwsh' && options.pwshReadOnly !== false && isReadOnlyPwsh(exec.arguments)) return undefined
     if (isAlignmentConfirmed(session, driver.seq)) return undefined
     return {
-      reason: `「先对齐」检查未通过：本轮用户消息还没有经过 align_first 确认，已拦截 ${exec.name}。`
-        + '请先调用 align_first，用 goal、must、avoid、acceptance、materials、uncertainty 和 questions 写出开工前对齐单，请用户在表单里修改并「确认并开工」；'
+      reason: `「开工确认单」检查未通过：本轮用户消息还没有经过 align_first 确认，已拦截 ${exec.name}。`
+        + '请先调用 align_first，用 goal、must、avoid、acceptance、materials、uncertainty 和 questions 写出开工确认单，请用户在表单里修改并「确认并开工」；'
         + '用户确认后即可继续。不要绕过这项检查，也不要对同一条用户消息重复确认。',
       info: { name: 'align-first', code: 'ALIGNMENT_REQUIRED' },
     }
@@ -592,7 +592,7 @@ export function buildPolishPrompt(field, fields, current, direction) {
   const formText = SURVEY_FIELDS
     .map(key => `【${SURVEY_FIELD_LABELS[key]}】\n${fields[key] === '' ? '（空）' : fields[key]}`)
     .join('\n\n')
-  const system = '你是「先对齐」插件里的润色助手。用户会给你一张开工前对齐单里某一格的当前文字、整张对齐单和「润色方向」。'
+  const system = '你是「开工确认单」插件里的润色助手。用户会给你一张开工确认单里某一格的当前文字、整张确认单和「润色方向」。'
     + '请只输出这一格改写后的纯文本，不要解释、不要代码块、不要加引号。'
     + '规则：1) 严格按润色方向处理（例如更具体、补充验收点、加例子、写更多细节、语气正式）；可以扩写，但不得编造用户没说过的事实，也不要把推测写成用户已经确定的要求；'
     + '2) 保留用户原文里的数字、名字、路径和否定条件；3) 用用户的语言写，通常为简体中文，排版清晰，必要时用短列表或编号；'
@@ -604,7 +604,7 @@ export function buildPolishPrompt(field, fields, current, direction) {
     '当前这一格的文字：',
     current || '（空）',
     '',
-    '整张对齐单（含用户目前的编辑）：',
+    '整张确认单（含用户目前的编辑）：',
     formText,
     '',
     '请只输出这一格润色后的新文字。',
@@ -632,15 +632,15 @@ function modelConfigOf(agent) {
 function createUiActions(ctx, pending, options) {
   const entryFor = payload => {
     const entry = pending.get(payload.callId)
-    if (!entry) throw new Error('没有正在等待确认的对齐单（可能已经提交、取消或过期）。')
+    if (!entry) throw new Error('没有正在等待确认的确认单（可能已经提交、取消或过期）。')
     return entry
   }
   const verify = (entry, payload, context) => {
     if (context?.agentId !== undefined && entry.agentId !== context.agentId) {
-      throw new Error('没有正在等待确认的对齐单（可能已经提交或已取消）。')
+      throw new Error('没有正在等待确认的确认单（可能已经提交或已取消）。')
     }
     if (payload.sessionId !== undefined && entry.sessionId !== payload.sessionId) {
-      throw new Error('对齐单不属于当前对话。')
+      throw new Error('确认单不属于当前对话。')
     }
   }
   return {
@@ -651,7 +651,7 @@ function createUiActions(ctx, pending, options) {
       const answers = validateSubmittedAnswers(payload.answers, entry.questions)
       pending.delete(payload.callId)
       entry.resolve({ fields, answers })
-      return { message: '对齐单已提交，等待模型继续。' }
+      return { message: '确认单已提交，等待模型继续。' }
     },
     cancel(payload, context = {}) {
       const entry = entryFor(payload)
@@ -661,7 +661,7 @@ function createUiActions(ctx, pending, options) {
       return { message: '已放弃本次对齐。' }
     },
     async polish(payload, context = {}) {
-      if (!SURVEY_FIELDS.includes(payload.field)) throw new Error('未知的对齐单字段。')
+      if (!SURVEY_FIELDS.includes(payload.field)) throw new Error('未知的确认单字段。')
       const entry = entryFor(payload)
       verify(entry, payload, context)
       const current = cleanString(payload.current, MAX_FIELD_CHARS)
@@ -702,10 +702,10 @@ function createUiActions(ctx, pending, options) {
       const entry = entryFor(payload)
       verify(entry, payload, context)
       const prev = options.lastConfirmed?.get(entry.sessionId)
-      if (!prev) throw new Error('还没有上一次已确认的对齐单可以沿用。')
+      if (!prev) throw new Error('还没有上一次已确认的确认单可以沿用。')
       pending.delete(payload.callId)
       entry.resolve({ fields: prev.fields, answers: prev.answers, reused: true })
-      return { message: '已沿用上次对齐单并确认本次。' }
+      return { message: '已沿用上次确认单并确认本次。' }
     },
     peekLast(payload) {
       const entry = pending.get(payload.callId)
@@ -723,8 +723,8 @@ function registerUiCommands(ctx, actions) {
   const fail = error => ({ kind: 'error', text: errorMessage(error) })
   ctx.commands.register({
     name: SUBMIT_COMMAND,
-    description: '提交「开工前对齐单」的编辑结果（「先对齐」插件内部使用）',
-    input: { hint: '由对齐单界面自动发送' },
+    description: '提交「开工确认单」的编辑结果（「开工确认单」插件内部使用）',
+    input: { hint: '由确认单界面自动发送' },
     recordInput: false,
     handler(invocation) {
       try {
@@ -737,8 +737,8 @@ function registerUiCommands(ctx, actions) {
   })
   ctx.commands.register({
     name: POLISH_COMMAND,
-    description: '按用户方向润色对齐单中的一格（「先对齐」插件内部使用）',
-    input: { hint: '由对齐单界面自动发送' },
+    description: '按用户方向润色确认单中的一格（「开工确认单」插件内部使用）',
+    input: { hint: '由确认单界面自动发送' },
     recordInput: false,
     async handler(invocation) {
       try {
@@ -754,8 +754,8 @@ function registerUiCommands(ctx, actions) {
   })
   ctx.commands.register({
     name: CANCEL_COMMAND,
-    description: '放弃当前等待确认的对齐单（「先对齐」插件内部使用）',
-    input: { hint: '由对齐单界面自动发送' },
+    description: '放弃当前等待确认的确认单（「开工确认单」插件内部使用）',
+    input: { hint: '由确认单界面自动发送' },
     recordInput: false,
     handler(invocation) {
       try {
@@ -772,14 +772,14 @@ function createTool(ctx, options, pending) {
   return {
     name: ALIGN_TOOL,
     host: 'independent',
-    description: '生成「开工前对齐单」并等用户在可编辑表单里确认：填 goal（目标与交付）、must（必须）、avoid（不要）、acceptance（验收标准）、materials（材料）、uncertainty（不确定时）和 questions（带选项的待确认问题）。用户会原地修改这些字段，还可以点「润色」让 AI 按方向扩写；点「确认并开工」后的最终 fields 与 answers 会回传，必须以此为准。只有 status 为 "confirmed" 后才能继续改动；unavailable 表示当前不能确认（自动消息、子代理、非启用预设等）。',
+    description: '生成「开工确认单」并等用户在可编辑表单里确认：填 goal（目标与交付）、must（必须）、avoid（不要）、acceptance（验收标准）、materials（材料）、uncertainty（不确定时）和 questions（带选项的待确认问题）。用户会原地修改这些字段，还可以点「润色」让 AI 按方向扩写；点「确认并开工」后的最终 fields 与 answers 会回传，必须以此为准。只有 status 为 "confirmed" 后才能继续改动；unavailable 表示当前不能确认（自动消息、子代理、非启用预设等）。',
     parameters: PARAMETERS,
     output: {
       schema: RESULT_SCHEMA,
       render(_args, value) {
         let text = value.note
         if (value.fields) {
-          text += '\n\n最终对齐单（用户确认版，以此为准）：\n'
+          text += '\n\n最终确认单（用户确认版，以此为准）：\n'
           for (const key of SURVEY_FIELDS) {
             text += `\n【${SURVEY_FIELD_LABELS[key]}】\n${value.fields[key] === '' ? '（空）' : value.fields[key]}\n`
           }
@@ -811,7 +811,7 @@ function createTool(ctx, options, pending) {
         return unavailable(-1, '子代理不能直接向用户提问。请把 assumptions、questions 与 acceptance 汇报给父代理，由父代理调用 align_first 请用户确认。')
       }
       if (!isEnabledSession(ctx, session, options)) {
-        return unavailable(-1, '当前角色预设不启用「先对齐」，请直接按该角色的规则完成工作。')
+        return unavailable(-1, '当前角色预设不启用「开工确认单」，请直接按该角色的规则完成工作。')
       }
       const driver = latestDriverMessage(session)
       if (!driver || driver.seq < 0) {
@@ -826,7 +826,7 @@ function createTool(ctx, options, pending) {
           status: 'already_confirmed',
           forUserMessageSeq: forSeq,
           answers: [],
-          note: `本轮（用户消息 #${forSeq}）已经确认过对齐单，不再重复弹出。请直接按上一条 confirmed 结果里的最终 fields 与 answers 继续，不要再次调用 align_first。`,
+          note: `本轮（用户消息 #${forSeq}）已经确认过确认单，不再重复弹出。请直接按上一条 confirmed 结果里的最终 fields 与 answers 继续，不要再次调用 align_first。`,
         }
       }
       const callId = exec.callId
@@ -864,7 +864,7 @@ function createTool(ctx, options, pending) {
           status: 'cancelled',
           forUserMessageSeq: forSeq,
           answers: [],
-          note: '用户已点击「放弃本次」，放弃了对齐单。请立即停止本轮，不要调用任何改动类工具；用简短文字请用户指示下一步即可。',
+          note: '用户已点击「放弃本次」，放弃了确认单。请立即停止本轮，不要调用任何改动类工具；用简短文字请用户指示下一步即可。',
         }
       }
       try {
@@ -873,8 +873,8 @@ function createTool(ctx, options, pending) {
         // 沿用上次的功能只是便利；记录失败不影响本轮确认
       }
       const note = submission.reused
-        ? `用户选择沿用上次对齐单，并确认用于本轮（用户消息 #${forSeq}）。下面 fields 是本轮生效的最终版本，必须以此为准；同一轮用户消息内不要再次调用 align_first。交付前逐条对照 acceptance 自检。`
-        : `用户已在「开工前对齐单」中编辑并点击「确认并开工」（用户消息 #${forSeq}）。下面 fields 是用户确认后的最终版本，必须以此为准（可能和 AI 原稿不同）；answers 是待确认问题的回答。按最终对齐单执行；同一轮用户消息内不要再次调用 align_first。交付前逐条对照 acceptance 自检。`
+        ? `用户选择沿用上次确认单，并确认用于本轮（用户消息 #${forSeq}）。下面 fields 是本轮生效的最终版本，必须以此为准；同一轮用户消息内不要再次调用 align_first。交付前逐条对照 acceptance 自检。`
+        : `用户已在「开工确认单」中编辑并点击「确认并开工」（用户消息 #${forSeq}）。下面 fields 是用户确认后的最终版本，必须以此为准（可能和 AI 原稿不同）；answers 是待确认问题的回答。按最终确认单执行；同一轮用户消息内不要再次调用 align_first。交付前逐条对照 acceptance 自检。`
       return {
         status: 'confirmed',
         forUserMessageSeq: forSeq,
@@ -922,7 +922,7 @@ export async function apply(ctx, config = {}) {
   const uiActions = createUiActions(ctx, pending, options)
   registerUiCommands(ctx, uiActions)
 
-  // 对齐单的会话投影：client 通过 useProjection('alignFirstForm') 读取。
+  // 确认单的会话投影：client 通过 useProjection('alignFirstForm') 读取。
   await ctx.sessionProjections.register(alignFormProjectionDefinition)
 
   // 停用本插件的会话（其它 preset、subagent/side，或按对话开关关掉）连 align_first 工具也看不到；
@@ -981,7 +981,7 @@ export async function apply(ctx, config = {}) {
     pending.clear()
   })
 
-  // 读取「先对齐」设置页需要的状态：总开关 + 手动开关 + 当前 live 会话的默认值。
+  // 读取「开工确认单」设置页需要的状态：总开关 + 手动开关 + 当前 live 会话的默认值。
   const settingsSnapshot = () => {
     const overrides = Object.fromEntries(options.sessionOverrides ?? [])
     const defaults = {}
@@ -1022,7 +1022,7 @@ export async function apply(ctx, config = {}) {
   // 旧的内部命令保留作兼容；客户端已通过下面的 HTTP bridge 读写，不再产生命令日志。
   ctx.commands.register({
     name: SETTINGS_GET_COMMAND,
-    description: '读取「先对齐」按对话的启用设置（插件内部使用）',
+    description: '读取「开工确认单」按对话的启用设置（插件内部使用）',
     input: { hint: '由设置页面自动发送' },
     recordInput: false,
     handler() {
@@ -1035,7 +1035,7 @@ export async function apply(ctx, config = {}) {
   })
   ctx.commands.register({
     name: SETTINGS_SET_COMMAND,
-    description: '设置某个对话是否启用「先对齐」（插件内部使用）',
+    description: '设置某个对话是否启用「开工确认单」（插件内部使用）',
     input: { hint: '由设置页面自动发送' },
     recordInput: false,
     handler(invocation) {

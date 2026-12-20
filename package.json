@@ -1,21 +1,22 @@
 {
-  "name": "dsh-align-first",
-  "version": "1.7.1",
+  "name": "dsh-kickoff-confirm",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
-  "description": "DeepSeek Harness plugin: an editable pre-work alignment form that makes the model confirm goals, constraints, acceptance criteria and open questions with the user before acting.",
+  "description": "DeepSeek Harness plugin: an editable Kickoff Confirmation form that makes the model confirm goals, constraints, acceptance criteria and open questions with the user before acting.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zcmwhh/dsh-align-first.git"
+    "url": "git+https://github.com/zcmwhh/dsh-kickoff-confirm.git"
   },
-  "homepage": "https://github.com/zcmwhh/dsh-align-first#readme",
+  "homepage": "https://github.com/zcmwhh/dsh-kickoff-confirm#readme",
   "bugs": {
-    "url": "https://github.com/zcmwhh/dsh-align-first/issues"
+    "url": "https://github.com/zcmwhh/dsh-kickoff-confirm/issues"
   },
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
+    "kickoff-confirmation",
     "cordis",
     "alignment",
     "human-in-the-loop"

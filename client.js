@@ -357,7 +357,7 @@ window.__ModuleLoader__.load({
               custom: draft.answers[index].custom.trim(),
             })),
           })
-          setNotice((value && value.message) || '已提交；模型收到的是你确认后的最终对齐单。')
+          setNotice((value && value.message) || '已提交；模型收到的是你确认后的最终确认单。')
         } catch (cause) {
           setError(messageOf(cause))
         } finally {
@@ -372,7 +372,7 @@ window.__ModuleLoader__.load({
         setNotice('')
         try {
           const value = await callBridge({ action: 'reuse-last', sessionId, callId: view.callId })
-          setNotice((value && value.message) || '已沿用上次对齐单。')
+          setNotice((value && value.message) || '已沿用上次确认单。')
         } catch (cause) {
           setError(messageOf(cause))
         } finally {
@@ -535,25 +535,25 @@ window.__ModuleLoader__.load({
 
       if (collapsed) {
         const goalSummary = draft.fields.goal.replace(/\s+/g, ' ').trim()
-        return h('section', { className: 'af-card af-card-collapsed', 'aria-label': '开工前对齐单' },
+        return h('section', { className: 'af-card af-card-collapsed', 'aria-label': '开工确认单' },
           h('style', null, CSS),
           h('div', { className: 'af-head' },
             h('div', null,
-              h('div', { className: 'af-title' }, '开工前对齐单'),
+              h('div', { className: 'af-title' }, '开工确认单'),
               h('div', { className: 'af-lead' }, goalSummary
                 ? '目标：' + (goalSummary.length > 64 ? goalSummary.slice(0, 64) + '…' : goalSummary)
                 : 'AI 已按它的理解填好；展开后可以修改、润色并确认。')
             ),
-            h('button', { type: 'button', className: 'af-btn', onClick: () => setCollapsed(false) }, '展开对齐单')
+            h('button', { type: 'button', className: 'af-btn', onClick: () => setCollapsed(false) }, '展开确认单')
           )
         )
       }
 
-      return h('section', { className: 'af-card', 'aria-label': '开工前对齐单' },
+      return h('section', { className: 'af-card', 'aria-label': '开工确认单' },
         h('style', null, CSS),
         h('div', { className: 'af-head' },
           h('div', null,
-            h('div', { className: 'af-title' }, '开工前对齐单'),
+            h('div', { className: 'af-title' }, '开工确认单'),
             h('div', { className: 'af-lead' }, 'AI 已按它的理解填好。请直接改不对的地方；确认后它才会动手。')
           ),
           h('button', { type: 'button', className: 'af-link', onClick: () => setCollapsed(true) }, '收起')
@@ -590,7 +590,7 @@ window.__ModuleLoader__.load({
                 disabled: busy,
                 title: '用上次已确认的 fields 和 answers 直接确认本次',
                 onClick: reusePrevious,
-              }, '沿用上次对齐单')
+              }, '沿用上次确认单')
             : null,
           h('button', { type: 'button', className: 'af-link', onClick: restoreAll, disabled: busy }, '全部恢复初稿'),
           h('button', {
@@ -714,7 +714,7 @@ window.__ModuleLoader__.load({
       }
 
       function changeGlobal(next) {
-        return postSettings({ global: next }, next ? '总开关已开启。' : '总开关已关闭：所有对话都不启用「先对齐」。', '__global__')
+        return postSettings({ global: next }, next ? '总开关已开启。' : '总开关已关闭：所有对话都不启用「开工确认单」。', '__global__')
       }
 
       const overrides = state && state.overrides ? state.overrides : {}
@@ -781,7 +781,7 @@ window.__ModuleLoader__.load({
             role: 'switch',
             className: 'af-set-toggle',
             'aria-checked': effective,
-            'aria-label': (session.displayTitle || session.id) + '：启用先对齐',
+            'aria-label': (session.displayTitle || session.id) + '：启用开工确认单',
             disabled,
             onClick: () => change(session.id, effective ? 'off' : 'on'),
           }, h('span', { className: 'af-set-knob' }))
@@ -808,23 +808,23 @@ window.__ModuleLoader__.load({
         )
       }
 
-      return h('section', { className: 'af-set', 'aria-label': '先对齐设置' },
+      return h('section', { className: 'af-set', 'aria-label': '开工确认单设置' },
         h('style', null, SETTINGS_CSS),
-        h('h2', { className: 'af-set-title' }, '先对齐'),
-        h('p', { className: 'af-set-lead' }, '选择哪些对话启用「先对齐」。没有单独设置的对话沿用默认：cordis 预设启用，其它预设停用。开关保存后立即生效。'),
+        h('h2', { className: 'af-set-title' }, '开工确认单'),
+        h('p', { className: 'af-set-lead' }, '选择哪些对话启用「开工确认单」。没有单独设置的对话沿用默认：cordis 预设启用，其它预设停用。开关保存后立即生效。'),
         error ? h('div', { className: 'af-set-error' }, error) : null,
         notice ? h('div', { className: 'af-set-notice' }, notice) : null,
         h('div', { className: 'af-set-global' },
           h('div', { className: 'af-set-main' },
             h('div', { className: 'af-set-rowtitle' }, '总开关'),
-            h('div', { className: 'af-set-meta' }, globalEnabled ? '已开启：按下面的工作区和对话开关生效。' : '已关闭：所有对话都不启用「先对齐」。')
+            h('div', { className: 'af-set-meta' }, globalEnabled ? '已开启：按下面的工作区和对话开关生效。' : '已关闭：所有对话都不启用「开工确认单」。')
           ),
           h('button', {
             type: 'button',
             role: 'switch',
             className: 'af-set-toggle',
             'aria-checked': globalEnabled,
-            'aria-label': '启用「先对齐」总开关',
+            'aria-label': '启用「开工确认单」总开关',
             disabled: !state || busy !== '',
             onClick: () => changeGlobal(!globalEnabled),
           }, h('span', { className: 'af-set-knob' }))
@@ -861,7 +861,7 @@ window.__ModuleLoader__.load({
 .af-hero-toggle:disabled { cursor:default; color:var(--dsw-alias-label-quaternary); }
 `
 
-    /** 新对话行（工作区 + 标准模式）右边的小开关：在第一条消息前就能给这个对话启用「先对齐」。 */
+    /** 新对话行（工作区 + 标准模式）右边的小开关：在第一条消息前就能给这个对话启用「开工确认单」。 */
     function AlignHeroToggle(props) {
       const { sessionId } = props
       const [state, setState] = useState(null)
@@ -902,11 +902,11 @@ window.__ModuleLoader__.load({
       }
 
       let title
-      if (failed) title = '「先对齐」设置不可用：' + failed
-      else if (!hasState) title = '正在读取「先对齐」设置…'
-      else if (!globalEnabled) title = '「先对齐」总开关已关闭，请到 设置 → 先对齐 打开'
-      else if (hasOverride) title = enabled ? '已为这个对话手动启用「先对齐」' : '已为这个对话手动停用「先对齐」'
-      else title = defaultEnabled ? '这个对话默认启用「先对齐」' : '这个对话默认停用「先对齐」；点击启用'
+      if (failed) title = '「开工确认单」设置不可用：' + failed
+      else if (!hasState) title = '正在读取「开工确认单」设置…'
+      else if (!globalEnabled) title = '「开工确认单」总开关已关闭，请到 设置 → 开工确认单 打开'
+      else if (hasOverride) title = enabled ? '已为这个对话手动启用「开工确认单」' : '已为这个对话手动停用「开工确认单」'
+      else title = defaultEnabled ? '这个对话默认启用「开工确认单」' : '这个对话默认停用「开工确认单」；点击启用'
 
       return h('span', { className: 'af-hero-wrap' },
         h('style', null, HERO_CSS),
@@ -915,14 +915,14 @@ window.__ModuleLoader__.load({
           role: 'switch',
           className: 'af-hero-toggle',
           'aria-checked': enabled,
-          'aria-label': '为此对话启用「先对齐」',
+          'aria-label': '为此对话启用「开工确认单」',
           'aria-busy': busy,
           disabled: busy || !hasState || !globalEnabled,
           title,
           onClick: toggle,
         },
           h('span', { className: 'af-hero-dot' }),
-          !hasState ? '先对齐…' : (enabled ? '先对齐：开' : '先对齐：关')
+          !hasState ? '开工确认单…' : (enabled ? '开工确认单：开' : '开工确认单：关')
         )
       )
     }
@@ -955,14 +955,14 @@ window.__ModuleLoader__.load({
           name: 'settings.section',
           id: 'align-first',
           order: 40,
-          label: '先对齐',
+          label: '开工确认单',
         }, AlignSettingsBound))
         const AlignHeroBound = props => h(AlignHeroToggle, props)
         ctx.slots.inject('conversation.hero.options', () => ctx.slots.register({
           name: 'conversation.hero.options',
           id: 'align-first-hero-toggle',
           order: 10,
-          label: '先对齐',
+          label: '开工确认单',
         }, AlignHeroBound))
         for (const key of ['align-first-submit', 'align-first-polish', 'align-first-cancel', 'align-first-settings-get', 'align-first-settings-set']) {
           ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
