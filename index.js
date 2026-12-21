@@ -1055,6 +1055,10 @@ export async function apply(ctx, config = {}) {
       case 'polish': return uiActions.polish(payload, { signal })
       case 'reuse-last': return uiActions.reuseLast(payload, {})
       case 'peek-last': return uiActions.peekLast(payload)
+      case 'pending-list': return {
+        count: pending.size,
+        sessions: [...new Set([...pending.values()].map(entry => entry.sessionId).filter(Boolean))],
+      }
       case 'settings-get': return settingsSnapshot()
       case 'settings-set': return applySettingsChange(payload)
       default: throw new Error('未知的内部操作：' + payload.action)

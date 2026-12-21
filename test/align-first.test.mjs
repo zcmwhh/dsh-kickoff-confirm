@@ -701,3 +701,21 @@ test('the global master switch overrides per-session rules and persists', async 
   assert.equal(on.value.globalEnabled, true)
   assert.ok(calls.guard(makeExec('write', session)))
 })
+
+test('pending-list reports waiting confirmations, then clears after submit', async () => {
+  const { calls } = await setup()
+  const form = startForm(calls)
+  const before = await bridge(calls, { action: 'pending-list' })
+  assert.equal(before.ok, true)
+  assert.equal(before.value.count, 1)
+  assert.deepEqual(before.value.sessions, ['session-test'])
+  const submitted = await bridge(calls, {
+    action: 'submit', callId: 'call-1', sessionId: 'session-test',
+    fields: EDITED_FIELDS, answers: [{ selected: ['保留'], custom: '' }],
+  })
+  assert.equal(submitted.ok, true)
+  await form.promise
+  const after = await bridge(calls, { action: 'pending-list' })
+  assert.equal(after.value.count, 0)
+  assert.deepEqual(after.value.sessions, [])
+})

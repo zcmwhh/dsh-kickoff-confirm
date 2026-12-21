@@ -20,11 +20,18 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 .af-card { box-sizing:border-box; width:calc(100% - 2 * var(--dsh-composer-side-clearance, 16px) - 4 * var(--dsh-composer-dock-inset, 8px)); max-width:calc(var(--dsh-composer-card-max-width, 912px) - 4 * var(--dsh-composer-dock-inset, 8px)); max-height:min(42vh, 480px); margin:0 auto 8px; padding:12px 14px 10px; border:0; border-radius:var(--dsw-radius-md); background:var(--dsw-specific-menu); box-shadow:var(--dsw-elevation-panel); color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.55; display:flex; flex-direction:column; overflow:hidden; }
+.af-card.af-card-pending { border:1px solid var(--dsw-alias-state-warn-primary); box-shadow:var(--dsw-elevation-panel), 0 0 0 1px var(--dsw-alias-state-warn-primary); }
+.af-card.af-card-collapsed.af-card-pending { animation:af-attention 2.4s ease-in-out infinite; }
+@keyframes af-attention { 0%,100% { box-shadow:var(--dsw-elevation-panel), 0 0 0 1px var(--dsw-alias-state-warn-primary); } 50% { box-shadow:var(--dsw-elevation-panel), 0 0 0 2px var(--dsw-alias-state-warn-primary); } }
+@media (prefers-reduced-motion: reduce) { .af-card.af-card-collapsed.af-card-pending { animation:none; } }
 .af-card-collapsed { max-height:none; }
 .af-card-collapsed .af-head { align-items:center; }
 .af-scroll { min-height:0; overflow-y:auto; padding-right:4px; flex:1 1 auto; }
 .af-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+.af-title-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .af-title { font-size:15px; font-weight:600; }
+.af-badge { display:inline-flex; align-items:center; gap:5px; padding:1px 8px; border-radius:999px; border:1px solid var(--dsw-alias-state-warn-primary); background:var(--dsw-alias-state-warn-tertiary); color:var(--dsw-alias-label-primary); font-size:11px; line-height:18px; font-weight:700; white-space:nowrap; }
+.af-badge-dot { width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-state-warn-primary); }
 .af-lead { color:var(--dsw-alias-label-secondary); font-size:12px; margin-top:2px; }
 .af-field { margin-top:12px; }
 .af-label-row { display:flex; align-items:center; gap:8px; justify-content:space-between; }
@@ -38,6 +45,7 @@ window.__ModuleLoader__.load({
 .af-btn:hover { border-color:var(--dsw-alias-border-l2); }
 .af-btn:disabled { opacity:.5; cursor:default; }
 .af-btn-primary { background:var(--dsw-alias-bg-layer-2); border-color:var(--dsw-alias-border-l2); color:var(--dsw-alias-label-primary); font-weight:600; }
+.af-confirm-cta { background:var(--dsw-alias-state-warn-tertiary); border-color:var(--dsw-alias-state-warn-primary); color:var(--dsw-alias-label-primary); font-weight:700; box-shadow:0 0 0 1px var(--dsw-alias-state-warn-primary); }
 .af-link { font:inherit; font-size:12px; background:none; border:none; padding:2px 4px; color:var(--dsw-alias-label-secondary); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
 .af-link:disabled { opacity:.5; cursor:default; }
 .af-link-danger { color:var(--dsw-alias-state-error-primary); }
@@ -172,6 +180,224 @@ window.__ModuleLoader__.load({
       }
     }
 
+    const PREFS_KEY = 'dsh-kickoff-confirm.prefs.v1'
+    let prefsCache = null
+    const prefsListeners = new Set()
+    const notifiedCallIds = new Set()
+    let chimeContext = null
+
+    function normalizePrefs(raw) {
+      return {
+        autoExpandFirst: !(raw && raw.autoExpandFirst === false),
+        systemNotification: Boolean(raw && raw.systemNotification === true),
+        sound: Boolean(raw && raw.sound === true),
+      }
+    }
+
+    function getPrefs() {
+      if (prefsCache) return prefsCache
+      let parsed = null
+      try {
+        if (typeof localStorage !== 'undefined') parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')
+      } catch {
+        parsed = null
+      }
+      prefsCache = normalizePrefs(parsed)
+      return prefsCache
+    }
+
+    function setPrefs(patch) {
+      const next = normalizePrefs({ ...getPrefs(), ...patch })
+      prefsCache = next
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+      } catch {
+        // 浏览器禁用存储时仅本次生效
+      }
+      for (const listener of prefsListeners) {
+        try { listener(next) } catch { /* ignore */ }
+      }
+      return next
+    }
+
+    function usePrefs() {
+      const [prefs, setPrefsState] = useState(() => getPrefs())
+      useEffect(() => {
+        const listener = next => setPrefsState(next)
+        prefsListeners.add(listener)
+        setPrefsState(getPrefs())
+        const onStorage = event => {
+          if (event.key !== PREFS_KEY) return
+          prefsCache = null
+          setPrefsState(getPrefs())
+        }
+        window.addEventListener('storage', onStorage)
+        return () => {
+          prefsListeners.delete(listener)
+          window.removeEventListener('storage', onStorage)
+        }
+      }, [])
+      return prefs
+    }
+
+    function notificationPermission() {
+      try {
+        return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+      } catch {
+        return 'unsupported'
+      }
+    }
+
+    function showPendingNotification(callId) {
+      try {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false
+        const notification = new Notification('开工确认单', {
+          body: '有一张开工确认单等你确认，填完点「确认并开工」模型才会继续。',
+          tag: 'kickoff-confirm-' + callId,
+        })
+        notification.onclick = () => {
+          try { window.focus(); notification.close() } catch { /* ignore */ }
+        }
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    /** 纯 Web Audio 合成两声短提示音，不需要音频文件或网络。 */
+    async function playChime() {
+      try {
+        if (typeof window === 'undefined') return false
+        const Ctor = window.AudioContext || window.webkitAudioContext
+        if (!Ctor) return false
+        if (!chimeContext) chimeContext = new Ctor()
+        if (chimeContext.state === 'suspended') await chimeContext.resume()
+        if (chimeContext.state !== 'running') return false
+        const ctx = chimeContext
+        const now = ctx.currentTime
+        for (const [frequency, offset] of [[784, 0], [1046.5, 0.16]]) {
+          const oscillator = ctx.createOscillator()
+          const gain = ctx.createGain()
+          const at = now + offset
+          oscillator.type = 'sine'
+          oscillator.frequency.setValueAtTime(frequency, at)
+          gain.gain.setValueAtTime(0.0001, at)
+          gain.gain.exponentialRampToValueAtTime(0.16, at + 0.025)
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22)
+          oscillator.connect(gain)
+          gain.connect(ctx.destination)
+          oscillator.start(at)
+          oscillator.stop(at + 0.24)
+        }
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    let pendingSessionsCache = new Set()
+    const pendingSessionListeners = new Set()
+    let pendingListRequest = null
+    const PENDING_TITLE_RE = /^\(\d+\)\s*待确认\s*·\s*/
+
+    function publishPendingSessions(values) {
+      const next = new Set(Array.isArray(values) ? values.filter(value => typeof value === 'string') : [])
+      if (next.size === pendingSessionsCache.size && [...next].every(id => pendingSessionsCache.has(id))) return
+      pendingSessionsCache = next
+      for (const listener of pendingSessionListeners) {
+        try { listener(next) } catch { /* ignore */ }
+      }
+    }
+
+    function refreshPendingSessions() {
+      if (pendingListRequest) return pendingListRequest
+      pendingListRequest = callBridge({ action: 'pending-list' })
+        .then(value => {
+          publishPendingSessions(value && Array.isArray(value.sessions) ? value.sessions : [])
+        })
+        .catch(() => { /* 设置/重载期间读不到时保留上一次状态 */ })
+        .finally(() => { pendingListRequest = null })
+      return pendingListRequest
+    }
+
+    function usePendingSessions() {
+      const [pending, setPending] = useState(() => pendingSessionsCache)
+      useEffect(() => {
+        const listener = next => setPending(next)
+        pendingSessionListeners.add(listener)
+        setPending(pendingSessionsCache)
+        return () => { pendingSessionListeners.delete(listener) }
+      }, [])
+      return pending
+    }
+
+    const PENDING_CSS = `
+.af-side-dot { display:inline-flex; align-items:center; justify-content:center; flex:none; width:16px; height:16px; pointer-events:none; }
+.af-side-dot::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--dsw-alias-state-warn-primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-warn-primary) 28%, transparent); }
+`
+
+    /** 侧栏某一行角落的待确认红点：只读、不拦点击。 */
+    function PendingSessionDot(props) {
+      const { sessionId } = props
+      const pending = usePendingSessions()
+      if (!sessionId || !pending.has(sessionId)) return null
+      return h('span', {
+        className: 'af-side-dot',
+        role: 'img',
+        'aria-label': '开工确认单待你确认',
+        title: '开工确认单待你确认',
+        'data-align-first-pending': 'true',
+      }, h('style', null, PENDING_CSS))
+    }
+
+    /** 全局待确认计数：轮询 Host 的 pending Map，给窗口标题加角标，并用红点同步侧栏。 */
+    function PendingMonitor() {
+      const pending = usePendingSessions()
+      const count = pending.size
+
+      useEffect(() => {
+        void refreshPendingSessions()
+        const timer = setInterval(() => {
+          if (document.visibilityState !== 'hidden') void refreshPendingSessions()
+        }, 2200)
+        const bump = () => { void refreshPendingSessions() }
+        window.addEventListener('focus', bump)
+        window.addEventListener('dsh-kickoff-confirm:pending-changed', bump)
+        return () => {
+          clearInterval(timer)
+          window.removeEventListener('focus', bump)
+          window.removeEventListener('dsh-kickoff-confirm:pending-changed', bump)
+        }
+      }, [])
+
+      useEffect(() => {
+        if (count <= 0) return undefined
+        const prefix = '(' + count + ') 待确认 · '
+        const apply = () => {
+          try {
+            const base = document.title.replace(PENDING_TITLE_RE, '')
+            const next = prefix + base
+            if (document.title !== next) document.title = next
+          } catch { /* ignore */ }
+        }
+        apply()
+        let observer = null
+        const titleElement = document.querySelector('title')
+        if (titleElement && typeof MutationObserver !== 'undefined') {
+          observer = new MutationObserver(apply)
+          observer.observe(titleElement, { childList: true, subtree: true, characterData: true })
+        }
+        return () => {
+          try {
+            if (observer) observer.disconnect()
+            document.title = document.title.replace(PENDING_TITLE_RE, '')
+          } catch { /* ignore */ }
+        }
+      }, [count])
+
+      return null
+    }
+
     function AlignSurvey(props) {
       const { useProjection, sessionId } = props
       const view = useProjection('alignFirstForm')
@@ -213,7 +439,7 @@ window.__ModuleLoader__.load({
           setDraft(saved || next)
           setInitial(copyDraft(next))
           setExpanded(false)
-          setCollapsed(true)
+          setCollapsed(getPrefs().autoExpandFirst === false)
           setPolish(null)
           setBusy(false)
           setError('')
@@ -235,6 +461,21 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (callId && draft) saveDraft(sessionId, callId, draft)
       }, [draft, callId, sessionId])
+
+      useEffect(() => {
+        if (!viewCallId || notifiedCallIds.has(viewCallId)) return
+        notifiedCallIds.add(viewCallId)
+        const current = getPrefs()
+        if (current.systemNotification) showPendingNotification(viewCallId)
+        if (current.sound) void playChime()
+      }, [viewCallId])
+
+      useEffect(() => {
+        void refreshPendingSessions()
+        if (!viewCallId) return undefined
+        const timer = setTimeout(() => { void refreshPendingSessions() }, 350)
+        return () => clearTimeout(timer)
+      }, [viewCallId])
 
       if (!view || !draft) return null
 
@@ -535,25 +776,31 @@ window.__ModuleLoader__.load({
 
       if (collapsed) {
         const goalSummary = draft.fields.goal.replace(/\s+/g, ' ').trim()
-        return h('section', { className: 'af-card af-card-collapsed', 'aria-label': '开工确认单' },
+        return h('section', { className: 'af-card af-card-collapsed af-card-pending', 'aria-label': '开工确认单' },
           h('style', null, CSS),
           h('div', { className: 'af-head' },
             h('div', null,
-              h('div', { className: 'af-title' }, '开工确认单'),
+              h('div', { className: 'af-title-row' },
+                h('span', { className: 'af-title' }, '开工确认单'),
+                h('span', { className: 'af-badge' }, h('span', { className: 'af-badge-dot', 'aria-hidden': true }), '待你确认')
+              ),
               h('div', { className: 'af-lead' }, goalSummary
                 ? '目标：' + (goalSummary.length > 64 ? goalSummary.slice(0, 64) + '…' : goalSummary)
                 : 'AI 已按它的理解填好；展开后可以修改、润色并确认。')
             ),
-            h('button', { type: 'button', className: 'af-btn', onClick: () => setCollapsed(false) }, '展开确认单')
+            h('button', { type: 'button', className: 'af-btn af-btn-primary af-confirm-cta', onClick: () => setCollapsed(false) }, '展开并确认')
           )
         )
       }
 
-      return h('section', { className: 'af-card', 'aria-label': '开工确认单' },
+      return h('section', { className: 'af-card af-card-pending', 'aria-label': '开工确认单' },
         h('style', null, CSS),
         h('div', { className: 'af-head' },
           h('div', null,
-            h('div', { className: 'af-title' }, '开工确认单'),
+            h('div', { className: 'af-title-row' },
+              h('span', { className: 'af-title' }, '开工确认单'),
+              h('span', { className: 'af-badge' }, h('span', { className: 'af-badge-dot', 'aria-hidden': true }), '待你确认')
+            ),
             h('div', { className: 'af-lead' }, 'AI 已按它的理解填好。请直接改不对的地方；确认后它才会动手。')
           ),
           h('button', { type: 'button', className: 'af-link', onClick: () => setCollapsed(true) }, '收起')
@@ -635,6 +882,17 @@ window.__ModuleLoader__.load({
 .af-set-search { flex:1 1 220px; min-width:150px; box-sizing:border-box; padding:6px 10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; }
 .af-set-search:focus { outline:none; border-color:var(--dsw-alias-brand-primary); }
 .af-set-only { display:flex; align-items:center; gap:5px; color:var(--dsw-alias-label-secondary); font-size:12px; white-space:nowrap; cursor:pointer; }
+.af-set-prefs { border:1px solid var(--dsw-alias-border-l1); border-radius:10px; padding:10px 12px; margin-bottom:10px; background:var(--dsw-alias-bg-layer-1); }
+.af-set-prefs-title { font-weight:600; font-size:13px; }
+.af-set-prefs-lead { color:var(--dsw-alias-label-secondary); font-size:11.5px; margin:2px 0 6px; }
+.af-set-pref-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-height:28px; }
+.af-set-pref-check { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; }
+.af-set-pref-hint { color:var(--dsw-alias-label-secondary); font-size:11.5px; }
+.af-set-pref-grow { flex:1 1 220px; min-width:140px; }
+.af-set-pref-indent { padding-left:22px; margin-bottom:4px; }
+.af-set-pref-test { font:inherit; font-size:12px; padding:2px 9px; border:1px solid var(--dsw-alias-border-l1); border-radius:999px; background:transparent; color:var(--dsw-alias-label-primary); cursor:pointer; }
+.af-set-pref-test:disabled { opacity:.45; cursor:default; }
+.af-set-pref-row input[type='checkbox'] { accent-color:var(--dsw-alias-brand-primary); }
 `
 
     function AlignSettings(props) {
@@ -649,6 +907,8 @@ window.__ModuleLoader__.load({
       const [openGroups, setOpenGroups] = useState({})
       const [query, setQuery] = useState('')
       const [onlyEnabled, setOnlyEnabled] = useState(false)
+      const prefs = usePrefs()
+      const [notifPermission, setNotifPermission] = useState(() => notificationPermission())
 
       const ids = sessionState && Array.isArray(sessionState.ids) ? sessionState.ids : []
       const sessions = ids
@@ -693,6 +953,12 @@ window.__ModuleLoader__.load({
         return () => { alive = false }
       }, [])
 
+      useEffect(() => {
+        const refresh = () => setNotifPermission(notificationPermission())
+        window.addEventListener('focus', refresh)
+        return () => window.removeEventListener('focus', refresh)
+      }, [])
+
       async function postSettings(payload, successText, busyKey) {
         if (busy) return
         setBusy(busyKey)
@@ -715,6 +981,87 @@ window.__ModuleLoader__.load({
 
       function changeGlobal(next) {
         return postSettings({ global: next }, next ? '总开关已开启。' : '总开关已关闭：所有对话都不启用「开工确认单」。', '__global__')
+      }
+
+      function toggleAutoExpand(next) {
+        setError('')
+        setPrefs({ autoExpandFirst: next })
+        setNotice(next ? '已开启：新确认单首次出现时会自动展开。' : '已关闭：新确认单首次出现时保持收起。')
+      }
+
+      async function toggleSound(next) {
+        setError('')
+        setNotice('')
+        setPrefs({ sound: next })
+        if (!next) {
+          setNotice('提示音已关闭。')
+          return
+        }
+        setNotice('提示音已开启；正在试播以确认浏览器允许播放。')
+        const ok = await playChime()
+        if (ok) setNotice('提示音已开启，并已播放试听。')
+        else setError('提示音已开启，但浏览器阻止了播放；请点「试听提示音」或检查系统音量。')
+      }
+
+      async function trySound() {
+        setError('')
+        setNotice('')
+        const ok = await playChime()
+        if (ok) setNotice('已播放提示音。')
+        else setError('浏览器阻止了提示音：请检查系统音量，并先点一次页面后再试。')
+      }
+
+      async function toggleNotification(next) {
+        setError('')
+        setNotice('')
+        if (!next) {
+          setPrefs({ systemNotification: false })
+          setNotifPermission(notificationPermission())
+          setNotice('系统通知已关闭。')
+          return
+        }
+        const current = notificationPermission()
+        if (current === 'unsupported') {
+          setError('当前运行环境不支持系统通知。')
+          return
+        }
+        let result = current
+        if (current === 'default') {
+          try {
+            result = await Notification.requestPermission()
+          } catch (cause) {
+            setError('请求通知权限失败：' + messageOf(cause))
+            return
+          }
+        }
+        setNotifPermission(notificationPermission())
+        if (result !== 'granted') {
+          setPrefs({ systemNotification: false })
+          setError(result === 'denied'
+            ? '通知权限被拒绝。请在浏览器或系统设置里允许本页通知后再试。'
+            : '还没有授予通知权限。')
+          return
+        }
+        setPrefs({ systemNotification: true })
+        setNotice('系统通知已开启；新确认单出现时会提醒你。')
+      }
+
+      function sendTestNotification() {
+        setError('')
+        setNotice('')
+        try {
+          if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+            setError('还没有通知权限，请先打开「系统通知」开关并授权。')
+            return
+          }
+          const notification = new Notification('开工确认单', { body: '这是一条测试通知：新确认单出现时你会收到这样的提醒。' })
+          notification.onclick = () => {
+            try { window.focus(); notification.close() } catch { /* ignore */ }
+          }
+          setNotice('已发送测试通知。')
+        } catch (cause) {
+          setError('发送测试通知失败：' + messageOf(cause))
+        }
       }
 
       const overrides = state && state.overrides ? state.overrides : {}
@@ -808,6 +1155,46 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function renderPrefs() {
+        const permissionText = notifPermission === 'granted'
+          ? '已授权'
+          : notifPermission === 'denied'
+            ? '已拒绝（需到浏览器/系统设置里允许）'
+            : notifPermission === 'default'
+              ? '未授权，开启时会请求'
+              : '当前环境不支持'
+        return h('div', { className: 'af-set-prefs' },
+          h('div', { className: 'af-set-prefs-title' }, '提醒偏好'),
+          h('div', { className: 'af-set-prefs-lead' }, '只保存在这个浏览器里。未确认时的高亮、徽标和标题/侧栏提示始终开启。'),
+          h('label', { className: 'af-set-pref-row af-set-pref-check' },
+            h('input', { type: 'checkbox', checked: prefs.autoExpandFirst, onChange: event => toggleAutoExpand(event.target.checked) }),
+            h('span', null, '新确认单首次出现时自动展开')
+          ),
+          h('div', { className: 'af-set-pref-hint af-set-pref-indent' }, '手动「收起」后会保持收起；下一张新确认单再自动展开。'),
+          h('div', { className: 'af-set-pref-row' },
+            h('label', { className: 'af-set-pref-check' },
+              h('input', { type: 'checkbox', checked: prefs.systemNotification, onChange: event => { void toggleNotification(event.target.checked) } }),
+              h('span', null, '系统通知')
+            ),
+            h('span', { className: 'af-set-pref-hint af-set-pref-grow' }, '权限：' + permissionText),
+            h('button', {
+              type: 'button',
+              className: 'af-set-pref-test',
+              disabled: notifPermission !== 'granted' || !prefs.systemNotification,
+              onClick: sendTestNotification,
+            }, '测试通知')
+          ),
+          h('div', { className: 'af-set-pref-row' },
+            h('label', { className: 'af-set-pref-check' },
+              h('input', { type: 'checkbox', checked: prefs.sound, onChange: event => { void toggleSound(event.target.checked) } }),
+              h('span', null, '提示音')
+            ),
+            h('span', { className: 'af-set-pref-hint af-set-pref-grow' }, '浏览器合成，受自动播放策略限制；首次可点试听解锁。'),
+            h('button', { type: 'button', className: 'af-set-pref-test', onClick: () => { void trySound() } }, '试听提示音')
+          )
+        )
+      }
+
       return h('section', { className: 'af-set', 'aria-label': '开工确认单设置' },
         h('style', null, SETTINGS_CSS),
         h('h2', { className: 'af-set-title' }, '开工确认单'),
@@ -829,6 +1216,7 @@ window.__ModuleLoader__.load({
             onClick: () => changeGlobal(!globalEnabled),
           }, h('span', { className: 'af-set-knob' }))
         ),
+        renderPrefs(),
         h('div', { className: 'af-set-tools' },
           h('input', {
             type: 'search',
@@ -964,6 +1352,19 @@ window.__ModuleLoader__.load({
           order: 10,
           label: '开工确认单',
         }, AlignHeroBound))
+        const PendingMonitorBound = () => h(PendingMonitor, null)
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'align-first-pending-monitor',
+          order: 900,
+        }, PendingMonitorBound))
+        const PendingDotBound = props => h(PendingSessionDot, props)
+        ctx.slots.inject('sidebar.session.row.trailing', () => ctx.slots.register({
+          name: 'sidebar.session.row.trailing',
+          id: 'align-first-pending-dot',
+          order: 10,
+          label: '开工确认单待你确认',
+        }, PendingDotBound))
         for (const key of ['align-first-submit', 'align-first-polish', 'align-first-cancel', 'align-first-settings-get', 'align-first-settings-set']) {
           ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
             name: 'conversation.chat.commandview',

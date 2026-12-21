@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.0
+
+- Pending state is unmistakable: warn border/glow, a 「待你确认」 badge, and a primary 「展开并确认」 button on the collapsed summary.
+- New confirmation sheets auto-expand the first time they appear; after the user collapses one it stays collapsed.
+- The window title gets a `(N) 待确认 ·` prefix while confirmations wait; a read-only warn dot appears on the matching sidebar session row.
+- Optional system notification (permission-aware, with test button) and optional chime (synthesized with Web Audio, default off, with a test play button).
+- Settings → 开工确认单 now has 提醒偏好: 新确认单首次出现时自动展开, 系统通知, 提示音 (localStorage, per browser). The first is on by default; notification and sound are off by default.
+- Host bridge adds `pending-list`; all reminder surfaces read the same pending Map.
+
 ## 1.8.1
 
 - Fix the client module registration id to match the renamed package (`dsh-kickoff-confirm`); the host prompt had loaded but Slots/settings were absent after the rename.
