@@ -294,7 +294,7 @@ test('isReadOnlyPwsh allows simple read-only pipelines and rejects anything ambi
   assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem; Get-Content x' }), true)
   assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem\r\nGet-Content x | Select-String foo' }), true)
   assert.equal(isReadOnlyPwsh({ command: 'ls; pwd' }), true)
-  assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem | ForEach-Object -MemberName Name' }), true)
+  assert.equal(isReadOnlyPwsh({ command: 'Read-Host -Prompt x' }), true)
   assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem | Where-Object { $_.Length -gt 1MB }' }), false)
   for (const command of [
     'Set-Content out.txt hi',
@@ -303,6 +303,7 @@ test('isReadOnlyPwsh allows simple read-only pipelines and rejects anything ambi
     'Get-ChildItem; Get-Content $env:USERPROFILE\\x',
     'Get-ChildItem\r\nRemove-Item x',
     'Get-ChildItem;;Get-Content x',
+    'Get-ChildItem | ForEach-Object -MemberName Delete',
     'Get-ChildItem > list.txt',
     'Get-ChildItem; Remove-Item x',
     '[IO.File]::WriteAllText("x","y")',

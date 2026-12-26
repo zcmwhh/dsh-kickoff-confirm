@@ -83,7 +83,6 @@ const READ_ONLY_PWSH_PREFIXES = [
   'split-',
   'convertfrom-',
   'convertto-',
-  'foreach-',
   'read-',
   'show-',
 ]

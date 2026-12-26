@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.2
+
+- Keep `ForEach-Object` out of the read-only `pwsh` allowlist: `-MemberName` can invoke methods, so it is not safe to treat as read-only.
+- `isReadOnlyPwsh` still allows multiple read-only pipelines, `read-` / `show-` prefixes and read-only aliases.
+
 ## 1.9.1
 
 - Stop treating pure Q&A / read-only investigation as a reason to align: GUIDE, the `align_first` tool description, and the gate refusal now tell the model to use `read` / `grep` / `glob` / `web_search` / `web_fetch` or a simple read-only `pwsh` first, and only call `align_first` when it actually needs to change something.
