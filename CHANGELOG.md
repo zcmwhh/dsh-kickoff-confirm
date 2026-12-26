@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1
+
+- Stop treating pure Q&A / read-only investigation as a reason to align: GUIDE, the `align_first` tool description, and the gate refusal now tell the model to use `read` / `grep` / `glob` / `web_search` / `web_fetch` or a simple read-only `pwsh` first, and only call `align_first` when it actually needs to change something.
+- `isReadOnlyPwsh` now accepts multiple simple read-only pipelines separated by `;` or newlines (CRLF normalized), and adds `foreach-` / `read-` / `show-` prefixes plus a few read-only aliases (`ls`, `dir`, `cat`, `type`, `pwd`, `echo`).
+- Still rejected as before: write cmdlets, script blocks, variables, subexpressions, redirection, background runs and unknown commands.
+
 ## 1.9.0
 
 - Pending state is unmistakable: warn border/glow, a 「待你确认」 badge, and a primary 「展开并确认」 button on the collapsed summary.

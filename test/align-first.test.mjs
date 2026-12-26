@@ -291,11 +291,18 @@ test('gateDecision skips non-interactive, disabled and preset-excluded cases', (
 test('isReadOnlyPwsh allows simple read-only pipelines and rejects anything ambiguous', () => {
   assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem -Force' }), true)
   assert.equal(isReadOnlyPwsh({ command: 'Get-Content .\\README.md -TotalCount 20 | Select-Object -First 5' }), true)
+  assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem; Get-Content x' }), true)
+  assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem\r\nGet-Content x | Select-String foo' }), true)
+  assert.equal(isReadOnlyPwsh({ command: 'ls; pwd' }), true)
+  assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem | ForEach-Object -MemberName Name' }), true)
   assert.equal(isReadOnlyPwsh({ command: 'Get-ChildItem | Where-Object { $_.Length -gt 1MB }' }), false)
   for (const command of [
     'Set-Content out.txt hi',
     'Get-Content a.txt; Set-Content b.txt hi',
     'Get-Content a.txt | Set-Content b.txt hi',
+    'Get-ChildItem; Get-Content $env:USERPROFILE\\x',
+    'Get-ChildItem\r\nRemove-Item x',
+    'Get-ChildItem;;Get-Content x',
     'Get-ChildItem > list.txt',
     'Get-ChildItem; Remove-Item x',
     '[IO.File]::WriteAllText("x","y")',
@@ -315,6 +322,17 @@ test('gateDecision exempts only read-only pwsh before confirmation', () => {
   assert.ok(gateDecision(null, makeExec('pwsh', session, { command: 'Get-ChildItem; Remove-Item x' }), options))
   const strict = resolveOptions({ pwshReadOnly: false })
   assert.ok(gateDecision(null, makeExec('pwsh', session, { command: 'Get-ChildItem' }), strict))
+})
+
+test('gateDecision tells pure Q&A to use read-only tools instead of aligning', () => {
+  const options = resolveOptions({})
+  const session = makeSession([HUMAN])
+  const decision = gateDecision(null, makeExec('cua_run_code', session), options)
+  assert.ok(decision)
+  assert.match(decision.reason, /只是查资料或回答纯问答/)
+  assert.match(decision.reason, /read、grep、glob、web_search、web_fetch/)
+  assert.match(decision.reason, /不要调用 align_first/)
+  assert.match(decision.reason, /只有确实需要改动/)
 })
 
 test('applyAlignFormEvent opens a form on align_first tool/call and closes it on its tool/result or turn/end', () => {
@@ -348,6 +366,8 @@ test('applyAlignFormEvent opens a form on align_first tool/call and closes it on
 test('apply registers the projection, the tool, the guard and the commands', async () => {
   const { ctx, calls } = await setup()
   assert.ok(calls.section.text({ session: makeSession([]) }).includes('开工确认单'))
+  assert.match(calls.section.text({ session: makeSession([]) }), /纯问答.*不要调用 align_first/)
+  assert.match(calls.tool.description, /纯问答.*不要调用本工具/)
   assert.equal(calls.section.text({ session: makeSession([], { header: { agentPreset: 'qq-chat' } }) }), '')
   assert.equal(calls.projection.key, FORM_PROJECTION_KEY)
   assert.equal(typeof calls.tool.execute, 'function')

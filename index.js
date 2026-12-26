@@ -83,8 +83,11 @@ const READ_ONLY_PWSH_PREFIXES = [
   'split-',
   'convertfrom-',
   'convertto-',
+  'foreach-',
+  'read-',
+  'show-',
 ]
-const READ_ONLY_PWSH_EXACT = new Set(['out-string', 'write-output', 'write-host'])
+const READ_ONLY_PWSH_EXACT = new Set(['out-string', 'write-output', 'write-host', 'ls', 'dir', 'cat', 'type', 'pwd', 'echo'])
 
 const MAX_TEXT = 2000
 const MAX_QUESTIONS = 6
@@ -99,6 +102,7 @@ const GUIDE = [
   '## 开工确认单（Kickoff Confirmation）',
   '',
   '接到需要动手完成的任务时，先调用 align_first 生成「开工确认单」，由用户修改并点「确认并开工」后再执行。先把六项写满（没有的写「无」），再写 questions：',
+  '只做纯问答、查资料或只读调查时，不要调用 align_first；直接用 read、grep、glob、web_search、web_fetch 等只读工具或只读 pwsh 即可。',
   '- goal：目标与交付——给谁看、为什么做、要交付什么（目的 + 交付物 + 范围）；',
   '- must：必须满足的硬约束；',
   '- avoid：不要做 / 非目标；',
@@ -109,7 +113,7 @@ const GUIDE = [
   '',
   '用户会在这张可编辑确认单里直接改这些字段，还可以点每格的「润色」让 AI 按方向扩写或改写。工具结果里的 fields 和 answers 是用户确认后的最终版本，必须以此为准——不要再引用你调用时写的旧稿。',
   '只有返回 status: "confirmed" 后，同一轮用户消息内才可以继续动手，不要重复确认。',
-  '用户确认前，改动类工具会被「开工确认单」拦截；被拦截时正确做法是调用 align_first，不要绕过。',
+  '用户确认前，改动类工具会被「开工确认单」拦截。被拦截时先判断：若只是查资料/回答纯问答，不要调用 align_first，改用 read、grep、glob、web_search、web_fetch 或简化的只读 pwsh；确实要改动或执行修改类命令时，再调用 align_first。不要绕过。',
   'align_first 会等用户回答（不会自动超时或取消）；用户没有确认前，不要继续改动。',
   '只有用户亲手发来的消息需要对齐；定时任务等自动消息不需要。',
   '交付前逐条对照 acceptance 自检，并明确区分「已核实」与「未核实」；未核实的内容不要当作事实陈述。',
@@ -509,7 +513,8 @@ export function saveSessionOverrides(overrides, file = sessionOverridesFile()) {
 
 /**
  * 判断一条 pwsh 命令是否“看起来只读”。这是减少误拦的启发式，不是安全边界：
- * 只接受单条管道，每段都以白名单里的只读 cmdlet 开头，且不含子表达式、脚本块、重定向等。
+ * 接受由分号/换行分隔的多条简单管道；每条管道的每段都以白名单里的只读 cmdlet 开头，
+ * 且不含变量、子表达式、脚本块、重定向、后台等。仍然是启发式，不是安全边界。
  */
 export function isReadOnlyPwsh(args) {
   try {
@@ -517,18 +522,22 @@ export function isReadOnlyPwsh(args) {
     if (args.run_in_background === true) return false
     const command = args.command.trim()
     if (command === '' || command.length > 4000) return false
-    for (const token of ['\n', '\r', ';', '`', '$', '(', ')', '{', '}', '&', '=', '>', '<', '::']) {
+    for (const token of ['`', '$', '(', ')', '{', '}', '&', '=', '>', '<', '::']) {
       if (command.includes(token)) return false
     }
-    const segments = command.split('|').map(segment => segment.trim())
-    if (segments.length === 0 || segments.some(segment => segment === '')) return false
-    for (const segment of segments) {
-      const match = /^([A-Za-z][A-Za-z0-9-]*)/.exec(segment)
-      if (!match) return false
-      const verb = match[1].toLowerCase()
-      const allowed = READ_ONLY_PWSH_EXACT.has(verb)
-        || READ_ONLY_PWSH_PREFIXES.some(prefix => verb.startsWith(prefix))
-      if (!allowed) return false
+    const statements = command.replace(/\r\n?/g, '\n').split(/[;\n]/).map(statement => statement.trim())
+    if (statements.length === 0 || statements.some(statement => statement === '')) return false
+    for (const statement of statements) {
+      const segments = statement.split('|').map(segment => segment.trim())
+      if (segments.length === 0 || segments.some(segment => segment === '')) return false
+      for (const segment of segments) {
+        const match = /^([A-Za-z][A-Za-z0-9-]*)/.exec(segment)
+        if (!match) return false
+        const verb = match[1].toLowerCase()
+        const allowed = READ_ONLY_PWSH_EXACT.has(verb)
+          || READ_ONLY_PWSH_PREFIXES.some(prefix => verb.startsWith(prefix))
+        if (!allowed) return false
+      }
     }
     return true
   } catch {
@@ -557,8 +566,9 @@ export function gateDecision(ctx, exec, options) {
     if (isAlignmentConfirmed(session, driver.seq)) return undefined
     return {
       reason: `「开工确认单」检查未通过：本轮用户消息还没有经过 align_first 确认，已拦截 ${exec.name}。`
-        + '请先调用 align_first，用 goal、must、avoid、acceptance、materials、uncertainty 和 questions 写出开工确认单，请用户在表单里修改并「确认并开工」；'
-        + '用户确认后即可继续。不要绕过这项检查，也不要对同一条用户消息重复确认。',
+        + '先判断是否只是查资料或回答纯问答：如果是，不要调用 align_first；改用 read、grep、glob、web_search、web_fetch 等只读工具，或把 pwsh 命令简化为只读形式。'
+        + '只有确实需要改动或执行修改类命令时才调用 align_first：用 goal、must、avoid、acceptance、materials、uncertainty 和 questions 写出开工确认单，请用户确认后继续。'
+        + '不要绕过这项检查，也不要对同一条用户消息重复确认。',
       info: { name: 'align-first', code: 'ALIGNMENT_REQUIRED' },
     }
   } catch {
@@ -772,7 +782,7 @@ function createTool(ctx, options, pending) {
   return {
     name: ALIGN_TOOL,
     host: 'independent',
-    description: '生成「开工确认单」并等用户在可编辑表单里确认：填 goal（目标与交付）、must（必须）、avoid（不要）、acceptance（验收标准）、materials（材料）、uncertainty（不确定时）和 questions（带选项的待确认问题）。用户会原地修改这些字段，还可以点「润色」让 AI 按方向扩写；点「确认并开工」后的最终 fields 与 answers 会回传，必须以此为准。只有 status 为 "confirmed" 后才能继续改动；unavailable 表示当前不能确认（自动消息、子代理、非启用预设等）。',
+    description: '仅在确实需要动手改动（写文件、运行修改类命令、调用会动手的工具）时调用。纯问答、查资料或只读调查不要调用本工具：优先用 read、grep、glob、web_search、web_fetch 或简单只读 pwsh；被门禁拦下但只是查资料时，也不要为了继续查资料而调用本工具。生成「开工确认单」并等用户在可编辑表单里确认：填 goal（目标与交付）、must（必须）、avoid（不要）、acceptance（验收标准）、materials（材料）、uncertainty（不确定时）和 questions（带选项的待确认问题）。用户会原地修改这些字段，还可以点「润色」让 AI 按方向扩写；点「确认并开工」后的最终 fields 与 answers 会回传，必须以此为准。只有 status 为 "confirmed" 后才能继续改动；unavailable 表示当前不能确认（自动消息、子代理、非启用预设等）。',
     parameters: PARAMETERS,
     output: {
       schema: RESULT_SCHEMA,
